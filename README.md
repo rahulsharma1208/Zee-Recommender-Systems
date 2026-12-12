@@ -1,67 +1,51 @@
-# 🎬 Zee Recommender Systems: Personalised Movie Recommendations
+# Zee Recommender Systems
 
-A recommender system built on the **MovieLens 1M** dataset (1,000,209 ratings, 6,040 users, 3,952 movies). It compares four collaborative-filtering approaches and shows personalised top-N movie suggestions.
+This project builds and evaluates movie recommendations from the supplied MovieLens 1M data. The notebook is the business-case analysis. The Streamlit app lets a new viewer rate familiar movies and get recommendations.
 
-## Problem statement
-Create a recommender system that shows personalised movie recommendations based on the ratings a user has given and on the ratings of other, similar users, in order to improve user experience.
+## Project files
 
-## Approaches implemented
-| # | Approach | Technique |
-|---|----------|-----------|
-| 1 | Item-based CF | Pearson correlation on a movie x user pivot table |
-| 2 | Item-based CF | Cosine similarity matrices, CSR sparse matrix, KNN (`sklearn.neighbors.NearestNeighbors`) |
-| 3 | Matrix factorisation | `Surprise` SVD with d = 4 latent factors, evaluated with RMSE and MAPE |
-| 4 | Embedding-based similarity | Item-item and user-user cosine similarity on MF embeddings; d = 2 visualisation (direct, PCA, t-SNE) |
-| 5 | User-based CF | Pearson similarity between a new user and the 100 users with most movies in common; weighted-rating scoring |
+| Path | Purpose |
+|---|---|
+| `Zee_Recommender_System_Updated.ipynb` | EDA, preprocessing, recommendation models, evaluation, stakeholder summary and questionnaire |
+| `data/zee-*.dat` | Copies of the supplied ratings, users and movie files |
+| `train_export.py` | Train the selected SVD configuration and export the serving bundle |
+| `model/zee_model.joblib` | Model bundle used by the Streamlit app |
+| `model/zee_model.pkl` | Equivalent bundle in standard-library pickle format |
+| `app.py` | Streamlit entry point |
+| `requirements.txt` | Lightweight cloud and local app dependencies |
+| `requirements-analysis.txt` | Notebook and training dependencies, including the app requirements |
+| `SETUP_AND_DEPLOY.md` | Beginner walkthrough for setup, exports, and Streamlit Community Cloud |
+| `APPROACH_REVIEW.md` | Audit of the original analysis and README |
 
-## Project structure
-```
-.
-├── zee_recommender_system.py   # full, commented solution (also usable cell-by-cell in Jupyter)
-├── README.md
-├── data/                       # put movies.dat, ratings.dat, users.dat here (not committed)
-└── outputs/                    # generated plots
-```
+The local copies have headers, use `::` field separators and are read as ISO-8859-1. There are **1,000,209 ratings**, **6,040 users**, and **3,883 catalog entries**. **3,706 titles** have ratings and enter the collaborative-filtering matrix. Its sparsity is **95.53%**.
 
-## Dataset
-Download MovieLens 1M (`movies.dat`, `ratings.dat`, `users.dat`) and place the files in `data/`. Files are `::` separated and encoded in `ISO-8859-1`.
+## Methods and results
 
-## Setup & run
+The notebook implements item-based Pearson with pairwise co-ratings and minimum support, raw and mean-centred item/user cosine, sparse nearest neighbours, user-based recommendations, Surprise SVD with tuning, latent embeddings, and a `cmfrec` experiment with genre side information.
+
+| Experiment | RMSE | MAPE |
+|---|---:|---:|
+| Original four-factor SVD example, separate 80/20 split | 0.8714 | 26.38% |
+| Global mean, common hold-out | 1.1197 | 38.3037% |
+| Item Pearson KNN, common hold-out | 0.8888 | 27.1575% |
+| Item cosine KNN, common hold-out | 0.8931 | 27.4711% |
+| Tuned SVD, 32 factors, regularization 0.05, common hold-out | 0.8642 | 26.4825% |
+
+The common comparison uses a 70/10/20 random rating split, validates hyperparameters on the middle 10%, and refits on the first 80% before scoring the final 20%. On held-out rated titles, tuned SVD achieved **0.7635 Precision@10** and **0.6420 Recall@10** under the notebook’s candidate and relevance rules. The fixed four-factor temporal check scored **0.9367 RMSE**. Nearly half of later ratings came from users unseen during training. In a separate comparison, the genre-assisted `cmfrec` run scored **0.8634 RMSE** at full coverage. Offline results describe this historical dataset. Engagement and retention would need an online experiment.
+
+For *Liar Liar (1997)*, the original item Pearson example returns *Life (1999)*, *Oliver & Company (1988)*, and *Spy Hard (1996)*. Item cosine KNN returns *Mrs. Doubtfire (1993)*, *Ace Ventura: Pet Detective (1994)*, and *Dumb & Dumber (1994)*.
+
+The demo refits the selected 32-factor model on all valid ratings, exports item-side parameters and estimates a new viewer’s profile from their input with regularized least squares. It removes supplied titles from the results and considers movies with at least 50 historical ratings. Its onboarding recommendations have separate behavior from the notebook’s hold-out experiments.
+
+## Run the app locally
+
+From this folder in Terminal, using Python 3.13.
+
 ```bash
-pip install pandas numpy scipy scikit-learn matplotlib seaborn scikit-surprise
-python zee_recommender_system.py --data_dir data --out_dir outputs
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-## Workflow
-1. **Load & merge**: `pd.read_csv(sep="::", engine="python", encoding="ISO-8859-1")`, then merge ratings, users and movies into one dataframe.
-2. **EDA & cleaning**: shape, dtypes, nulls, duplicates, rating range, consistency checks.
-3. **Feature engineering**: `ReleaseYear` (regex from title), `Decade`, `RatingYear`, `MovieAge`, readable age and occupation labels, primary genre.
-4. **Aggregation**: average rating and number of ratings per movie.
-5. **Pivot table**: users x movie titles. NaN is kept for Pearson (pairwise-complete correlation) and imputed with 0 for cosine similarity.
-6. **Recommenders**: Pearson, cosine/KNN, MF, MF-embedding similarity, user-based.
-7. **Evaluation**: 80/20 random hold-out of individual ratings; RMSE and MAPE on the hidden ratings.
-
-## Results
-Run the script to reproduce these and fill in your own numbers.
-
-| Metric | Value |
-|--------|-------|
-| MF (d=4) RMSE | _fill from script output_ |
-| MF (d=4) MAPE | _fill from script output_ |
-
-Example recommendations for *Liar Liar (1997)*: _paste the top results for each method._
-
-## Train/test split for matrix factorisation
-A user x item matrix cannot be split by whole rows or columns without creating cold-start users or items. Instead, a random fraction of individual ratings is held out. Alternatives are leave-one-out per user and a time-based split (train on older ratings, test on the newest), which best mimics production.
-
-## Key learnings
-- Pearson on NaN-aware pivots avoids treating "not watched" as "disliked"; a minimum co-rater threshold removes spurious correlations.
-- Cosine similarity on sparse data benefits from CSR storage.
-- MF embeddings are dense and low-dimensional, which gives less noisy similarity than raw rating vectors.
-- Recommendation quality is best judged by both error metrics and qualitative sanity checks.
-
-## Possible extensions
-Hybrid models using genres and demographics, implicit-feedback models (ALS), time-aware splits, hyper-parameter tuning, ranking metrics (Precision@K, NDCG).
-
-## Tech stack
-Python, pandas, NumPy, SciPy, scikit-learn, Surprise, Matplotlib, Seaborn.
+For the full notebook, install `requirements-analysis.txt` and run `python -m jupyterlab`. See [Setup and deployment](SETUP_AND_DEPLOY.md) for the full workflow.
